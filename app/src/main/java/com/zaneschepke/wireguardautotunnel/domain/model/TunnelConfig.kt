@@ -2,6 +2,7 @@ package com.zaneschepke.wireguardautotunnel.domain.model
 
 import com.wireguard.config.Config
 import com.zaneschepke.wireguardautotunnel.data.entity.TunnelConfig.Companion.GLOBAL_CONFIG_NAME
+import com.zaneschepke.wireguardautotunnel.net.transport.TransportConfigParser
 import com.zaneschepke.wireguardautotunnel.util.extensions.defaultName
 import com.zaneschepke.wireguardautotunnel.util.extensions.isValidIpv4orIpv6Address
 import java.io.InputStream
@@ -59,11 +60,34 @@ data class TunnelConfig(
     }
 
     fun toAmConfig(): org.amnezia.awg.config.Config {
-        return configFromAmQuick(amQuick.ifBlank { wgQuick })
+        return configFromAmQuick(sanitizedConfigText())
     }
 
     fun toWgConfig(): Config {
         return configFromWgQuick(wgQuick)
+    }
+
+    fun usesTcpTransport(): Boolean {
+        val rawConfig = amQuick.takeIf { it.isNotBlank() } ?: wgQuick
+        return TransportConfigParser.findTcpEndpoint(rawConfig) != null
+    }
+
+    fun firstEndpointValue(): String? {
+        val rawConfig = amQuick.takeIf { it.isNotBlank() } ?: wgQuick
+        return TransportConfigParser.firstEndpointValue(rawConfig)
+    }
+
+    private fun sanitizedConfigText(): String {
+        val rawConfig = amQuick.takeIf { it.isNotBlank() } ?: wgQuick
+        val tcpEndpoint = TransportConfigParser.findTcpEndpoint(rawConfig)
+        return if (tcpEndpoint != null) {
+            TransportConfigParser.rewritePeerEndpoints(
+                rawConfig,
+                "${tcpEndpoint.host}:${tcpEndpoint.port}",
+            )
+        } else {
+            rawConfig
+        }
     }
 
     fun copyWithGlobalValues(globalTunnel: TunnelConfig): TunnelConfig {

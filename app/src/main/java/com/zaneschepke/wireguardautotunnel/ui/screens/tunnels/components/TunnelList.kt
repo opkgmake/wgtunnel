@@ -108,6 +108,7 @@ fun TunnelList(
                                 tunnelState,
                                 tunnelsState.isPingEnabled,
                                 tunnelsState.showPingStats,
+                                tunnel,
                             )
                         }
                     } else null,

@@ -12,6 +12,9 @@ import com.zaneschepke.wireguardautotunnel.domain.repository.DnsSettingsReposito
 import com.zaneschepke.wireguardautotunnel.domain.repository.ProxySettingsRepository
 import com.zaneschepke.wireguardautotunnel.domain.state.AmneziaStatistics
 import com.zaneschepke.wireguardautotunnel.domain.state.TunnelStatistics
+import com.zaneschepke.wireguardautotunnel.net.transport.TcpTransportDirect
+import com.zaneschepke.wireguardautotunnel.net.transport.Transport
+import com.zaneschepke.wireguardautotunnel.net.transport.TransportConfigParser
 import com.zaneschepke.wireguardautotunnel.util.extensions.asAmBackendMode
 import com.zaneschepke.wireguardautotunnel.util.extensions.asBackendMode
 import com.zaneschepke.wireguardautotunnel.util.extensions.asTunnelState
@@ -49,6 +52,7 @@ constructor(
 ) : BaseTunnel(applicationScope, ioDispatcher) {
 
     private val runtimeTunnels = ConcurrentHashMap<Int, AwgTunnel>()
+    private val transports = ConcurrentHashMap<Int, Transport>()
 
     override fun tunnelStateFlow(tunnelConfig: TunnelConfig): Flow<TunnelStatus> = callbackFlow {
         val stateChannel = Channel<AwgTunnel.State>()
@@ -95,7 +99,18 @@ constructor(
                         else -> emptyList()
                     }
                 val setting = dnsSettingsRepository.getDnsSettings()
-                val config = tunnelConfig.toAmConfig()
+                val preparedConfig = prepareTransport(tunnelConfig)
+                val transport = preparedConfig.transport
+                val config = preparedConfig.config
+
+                if (transport != null) {
+                    if (!transport.start()) {
+                        transport.close()
+                        throw BackendCoreException.Config
+                    }
+                    transports[tunnelConfig.id] = transport
+                }
+
                 val updatedConfig =
                     Config.Builder()
                         .apply {
@@ -118,11 +133,14 @@ constructor(
             forceStopTunnel(tunnelConfig.id)
             close()
         } catch (e: BackendException) {
+            transports.remove(tunnelConfig.id)?.close()
             close(e.toBackendCoreException())
         } catch (e: IllegalArgumentException) {
+            transports.remove(tunnelConfig.id)?.close()
             close(BackendCoreException.Config)
         } catch (e: Exception) {
             Timber.e(e, "Error while setting tunnel state")
+            transports.remove(tunnelConfig.id)?.close()
             close(BackendCoreException.Unknown)
         }
 
@@ -132,6 +150,7 @@ constructor(
             } catch (e: BackendException) {
                 errors.tryEmit(tunnelConfig.name to e.toBackendCoreException())
             } finally {
+                transports.remove(tunnelConfig.id)?.close()
                 consumerJob.cancel()
                 stateChannel.close()
                 runtimeTunnels.remove(tunnelConfig.id)
@@ -184,10 +203,39 @@ constructor(
             Timber.e(e, "Force stop failed for $tunnelId")
         } finally {
             tunJobs[tunnelId]?.cancel()
+            transports.remove(tunnelId)?.close()
             runtimeTunnels.remove(tunnelId)
             tunJobs.remove(tunnelId)
             activeTuns.update { it - tunnelId }
             updateTunnelStatus(tunnelId, TunnelStatus.Down)
+        }
+    }
+
+    private data class PreparedTransportConfig(
+        val config: org.amnezia.awg.config.Config,
+        val transport: Transport?,
+    )
+
+    private fun prepareTransport(tunnelConfig: TunnelConfig): PreparedTransportConfig {
+        val rawConfig = tunnelConfig.amQuick.takeIf { it.isNotBlank() } ?: tunnelConfig.wgQuick
+        val tcpEndpoint = TransportConfigParser.findTcpEndpoint(rawConfig)
+        return if (tcpEndpoint != null) {
+            val transport = TcpTransportDirect(tcpEndpoint.host, tcpEndpoint.port)
+            val localEndpoint = "127.0.0.1:${transport.localUdpAddr().port}"
+            val rewritten = TransportConfigParser.rewritePeerEndpoints(rawConfig, localEndpoint)
+            val parsedConfig =
+                try {
+                    TunnelConfig.configFromAmQuick(rewritten)
+                } catch (e: IllegalArgumentException) {
+                    transport.close()
+                    throw e
+                } catch (e: Exception) {
+                    transport.close()
+                    throw e
+                }
+            PreparedTransportConfig(parsedConfig, transport)
+        } else {
+            PreparedTransportConfig(tunnelConfig.toAmConfig(), null)
         }
     }
 }

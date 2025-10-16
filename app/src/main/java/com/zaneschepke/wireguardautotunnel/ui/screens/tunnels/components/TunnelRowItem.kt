@@ -106,7 +106,7 @@ fun TunnelRowItem(
         text = tunnel.name,
         expanded = {
             if (state.status != TunnelStatus.Down) {
-                TunnelStatisticsRow(state, isPingEnabled, showDetailedStats)
+                TunnelStatisticsRow(state, isPingEnabled, showDetailedStats, tunnel)
             }
         },
         trailing = {

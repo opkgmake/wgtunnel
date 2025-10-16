@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zaneschepke.wireguardautotunnel.R
+import com.zaneschepke.wireguardautotunnel.domain.model.TunnelConfig
 import com.zaneschepke.wireguardautotunnel.domain.state.TunnelState
 import com.zaneschepke.wireguardautotunnel.ui.common.label.lowercaseLabel
 import com.zaneschepke.wireguardautotunnel.util.NumberUtils
@@ -27,6 +28,7 @@ fun TunnelStatisticsRow(
     tunnelState: TunnelState,
     pingEnabled: Boolean,
     showDetailedStats: Boolean,
+    tunnelConfig: TunnelConfig,
 ) {
     val context = LocalContext.current
     val textStyle = MaterialTheme.typography.bodySmall
@@ -44,6 +46,13 @@ fun TunnelStatisticsRow(
     val peerText = lowercaseLabel(stringResource(R.string.peer))
     val handshakeText = lowercaseLabel(stringResource(R.string.handshake))
     val endpointText = lowercaseLabel(stringResource(R.string.endpoint))
+    val transportText = lowercaseLabel(stringResource(R.string.transport_label))
+    val transportStatus =
+        if (tunnelConfig.usesTcpTransport()) {
+            stringResource(R.string.transport_tcp_tunsafe)
+        } else {
+            stringResource(R.string.transport_udp)
+        }
     val neverText = lowercaseLabel(stringResource(R.string.never))
 
     statistics?.let { stats ->
@@ -58,6 +67,12 @@ fun TunnelStatisticsRow(
                     peerStats?.let { stats ->
                         val endpoint by
                             remember(stats) { derivedStateOf { stats.resolvedEndpoint } }
+                        val displayEndpoint =
+                            if (tunnelConfig.usesTcpTransport()) {
+                                tunnelConfig.firstEndpointValue() ?: endpoint
+                            } else {
+                                endpoint
+                            }
                         val formattedRx by
                             remember(stats) {
                                 derivedStateOf {
@@ -149,16 +164,26 @@ fun TunnelStatisticsRow(
                                 )
                             }
                             AnimatedVisibility(visible = true) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                ) {
-                                    Text(
-                                        "$endpointText: $endpoint",
-                                        style = textStyle,
-                                        color = textColor,
-                                    )
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Text(
+                                    "$transportText: $transportStatus",
+                                    style = textStyle,
+                                    color = textColor,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Text(
+                                    "$endpointText: $displayEndpoint",
+                                    style = textStyle,
+                                    color = textColor,
+                                )
+                            }
                             }
                             AnimatedVisibility(visible = pingState != null && pingEnabled) {
                                 pingState?.let {
