@@ -38,6 +38,9 @@
     <string name="peer">Peer</string>
     <string name="allowed_ips">Allowed IPs</string>
     <string name="endpoint">Endpoint</string>
+    <string name="transport_label">Transport</string>
+    <string name="transport_udp">UDP</string>
+    <string name="transport_tcp_tunsafe">TCP (TunSafe)</string>
     <string name="name">Name</string>
     <string name="always_on_vpn_support">Allow Always-On VPN </string>
     <string name="location_services_not_detected">Location services not detected</string>

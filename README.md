@@ -86,6 +86,12 @@ WG Tunnel is an alternative Android client for WireGuard and AmneziaWG, inspired
 - **Android TV Support**: Android TV support for secure streaming and browsing.
 - **Advanced DNS**: DNS over HTTPS support for tunnel endpoint resolutions.
 
+## TunSafe TCP (experimental)
+
+- Configure your WireGuard or AmneziaWG peer with `Endpoint=tcp://host:port` to enable a TunSafe-compatible TCP bridge.
+- WG Tunnel will proxy UDP packets over a single TCP connection and automatically rewrite the runtime configuration to `127.0.0.1` for the embedded engine.
+- Requires a server that listens with `ListenPortTCP=<port>` (as used by TunSafe). Throughput may be lower than native UDP and should be used only as a fallback when UDP is blocked.
+
 ## Building
 
 ```sh
